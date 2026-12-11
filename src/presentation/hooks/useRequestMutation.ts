@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { DomainError, type SupportRequestFieldErrors } from '@domain/errors/domain-errors'
 import type {
   CreateSupportRequestInput,
@@ -24,6 +24,12 @@ export function useRequestMutation() {
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<SupportRequestFieldErrors>({})
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort()
+    }
+  }, [])
 
   const rotateKey = useCallback(() => {
     const nextKey = createIdempotencyKey()
@@ -71,10 +77,9 @@ export function useRequestMutation() {
             'Error inesperado al crear la solicitud. Tus datos locales se conservaron.',
           )
         }
-        // Keep keyRef.current so a retry stays idempotent.
         return null
       } finally {
-        if (abortRef.current === controller) {
+        if (!controller.signal.aborted) {
           setIsSubmitting(false)
         }
       }
@@ -116,10 +121,9 @@ export function useRequestMutation() {
             'Error inesperado al actualizar la solicitud. Tus cambios se conservaron.',
           )
         }
-        // Keep keyRef.current so a retry stays idempotent.
         return null
       } finally {
-        if (abortRef.current === controller) {
+        if (!controller.signal.aborted) {
           setIsSubmitting(false)
         }
       }

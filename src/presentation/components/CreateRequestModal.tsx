@@ -137,6 +137,7 @@ export function CreateRequestModal({ isOpen, onClose, onCreated }: CreateRequest
             <input
               id="req-title"
               type="text"
+              autoFocus
               value={draft.title}
               disabled={isSubmitting}
               aria-invalid={Boolean(fieldErrors.title)}

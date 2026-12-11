@@ -123,6 +123,7 @@ function RequestDetailForm({
           </div>
           <button
             type="button"
+            autoFocus={isClosed}
             onClick={handleClose}
             disabled={isSubmitting}
             aria-label="Cerrar detalle de solicitud"
@@ -168,6 +169,7 @@ function RequestDetailForm({
             <label htmlFor="detail-status">Estado</label>
             <select
               id="detail-status"
+              autoFocus={!isClosed}
               value={status}
               disabled={isSubmitting || isClosed}
               aria-invalid={Boolean(fieldErrors.status)}

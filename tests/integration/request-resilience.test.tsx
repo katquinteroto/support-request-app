@@ -23,11 +23,13 @@ describe('Flujo de Creación, Detalle y Resiliencia (Etapa 3)', () => {
 
     await user.click(screen.getByRole('button', { name: '+ Nueva solicitud' }))
     expect(screen.getByRole('dialog', { name: 'Nueva solicitud de soporte' })).toBeInTheDocument()
+    const titleInput = screen.getByLabelText('Título *')
+    expect(titleInput).toHaveFocus()
 
     await user.click(screen.getByRole('button', { name: 'Crear solicitud' }))
     expect(await screen.findByText(/El título debe tener al menos 5 caracteres/i)).toBeInTheDocument()
 
-    await user.type(screen.getByLabelText('Título *'), 'Caída de nodo en API de facturación')
+    await user.type(titleInput, 'Caída de nodo en API de facturación')
     await user.type(screen.getByLabelText('Cliente *'), 'Logística Andina S.A.')
     await user.selectOptions(screen.getByLabelText('Prioridad *'), 'critical')
     await user.type(
@@ -40,7 +42,7 @@ describe('Flujo de Creación, Detalle y Resiliencia (Etapa 3)', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/500/)
 
-    expect(screen.getByLabelText('Título *')).toHaveValue('Caída de nodo en API de facturación')
+    expect(titleInput).toHaveValue('Caída de nodo en API de facturación')
     expect(screen.getByLabelText('Cliente *')).toHaveValue('Logística Andina S.A.')
 
     await user.click(screen.getByRole('button', { name: 'Reintentar guardado' }))
@@ -58,9 +60,10 @@ describe('Flujo de Creación, Detalle y Resiliencia (Etapa 3)', () => {
     expect(await screen.findByText('Caída de nodo en API de facturación')).toBeInTheDocument()
   })
 
-  it('permite actualizar estado/responsable en el drawer y bloquea reapertura de tickets cerrados', async () => {
+  it('permite actualizar con reintento idempotente ante 500 y bloquea reapertura de tickets cerrados', async () => {
     const user = userEvent.setup({ delay: null })
     const mockAdapter = new InMemorySupportRequestAdapter({ latencyMs: 10 })
+    const updateSpy = vi.spyOn(mockAdapter, 'update')
     const container = createAppContainer(mockAdapter)
 
     render(
@@ -71,16 +74,25 @@ describe('Flujo de Creación, Detalle y Resiliencia (Etapa 3)', () => {
 
     const manageButtons = await screen.findAllByRole('button', { name: /Ver detalle de/i })
     const firstManageButton = manageButtons[0]
-    if (firstManageButton === undefined) {
-      throw new Error('Expected at least one request row.')
+    if (!firstManageButton) {
+      throw new Error('Se esperaba al menos un botón de gestión en la tabla.')
     }
     await user.click(firstManageButton)
 
     const dialog = await screen.findByRole('dialog')
     const statusSelect = within(dialog).getByLabelText('Estado')
+    expect(statusSelect).toHaveFocus()
+
     await user.selectOptions(statusSelect, 'in_progress')
-    await user.clear(within(dialog).getByLabelText('Responsable asignado'))
-    await user.type(within(dialog).getByLabelText('Responsable asignado'), 'Andrés Martínez')
+    const assigneeInput = within(dialog).getByLabelText('Responsable asignado')
+    await user.clear(assigneeInput)
+    await user.type(assigneeInput, 'Andrés Martínez')
+
+    await user.click(screen.getByRole('button', { name: 'Simular fallo 500 al actualizar' }))
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/500/)
+    expect(assigneeInput).toHaveValue('Andrés Martínez')
 
     await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
 
@@ -88,6 +100,9 @@ describe('Flujo de Creación, Detalle y Resiliencia (Etapa 3)', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
     expect(await screen.findByText('Andrés Martínez')).toBeInTheDocument()
+
+    expect(updateSpy).toHaveBeenCalledTimes(2)
+    expect(updateSpy.mock.calls[0]?.[2]).toBe(updateSpy.mock.calls[1]?.[2])
 
     const closedTicketButton = screen.getByRole('button', {
       name: /Ver detalle de Solicitud de alta de nuevo certificado SSL/i,
