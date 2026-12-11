@@ -117,3 +117,39 @@ Además de cubrir los requerimientos funcionales del tablero, el proyecto incorp
 | **PR #2** (`feat/request-list-filters`) | Adaptador HTTP con type guards, DI container, `AbortController` y listado paginado | 10 pruebas en verde, build estricto (`tsc -b`) limpio |
 | **PR #3** (`feat/request-detail-resilience`) | Modal de creación, Drawer de edición, preservación de borrador e idempotencia | 12 pruebas unitarias y de integración en verde, cero operadores `!` |
 | **PR #4** (`docs/db-aws-architecture`) | Esquema PostgreSQL, 5 consultas analíticas, diagrama AWS, ADRs y documentación | Semáforo de auditoría completo (**14/14 criterios aprobados, 0 bloqueantes**) |
+
+---
+
+## Requisitos Previos
+
+* **Node.js:** v22.0.0 o superior (`npm` v10+)
+* **Docker y Docker Compose:** v2.20+ (opcional, requerido únicamente para levantar la pila completa frontend + API + PostgreSQL en contenedores)
+* **Git:** v2.40+
+
+## Variables de Entorno
+
+La aplicación no almacena secretos en el repositorio. Consulta `.env.example` para la configuración local:
+
+| Variable | Descripción | Valor por defecto / Ejemplo seguro |
+| :--- | :--- | :--- |
+| `VITE_USE_MOCK` | Activa (`true`) o desactiva (`false`) el adaptador en memoria en el navegador | `true` (en producción AWS: `false`) |
+| `VITE_API_BASE_URL` | URL base del servicio REST o ruta del proxy reverso Nginx | `/api` (o `http://localhost:4000`) |
+
+## Decisiones Técnicas
+
+* **Arquitectura Hexagonal (Ports & Adapters):** Separación estricta entre `domain` (entidades e invariantes puras), `application` (casos de uso desacoplados), `infrastructure` (adaptadores HTTP e In-Memory) y `presentation` (componentes React), verificada automáticamente mediante reglas de ESLint.
+* **TypeScript Estricto:** Configurado con `strict: true`, `exactOptionalPropertyTypes: true` y `noUncheckedIndexedAccess: true` para eliminar errores en tiempo de ejecución por valores indefinidos.
+* **Resiliencia e Idempotencia:** Cancelación de peticiones concurrentes mediante `AbortController` en lecturas y envío de cabecera `X-Idempotency-Key` en mutaciones (`POST` / `PATCH`) para evitar duplicidad de registros ante reintentos de red.
+* **Preprocesamiento Modular con Sass/SCSS:** Arquitectura de estilos basada en parciales (`_variables.scss`, `_mixins.scss`, `_loading.scss`) compilados por `sass-embedded` para gestionar estados de carga (*skeleton loaders*, barra indeterminada y *spinners*) sin dependencias pesadas de UI.
+
+## Limitaciones Actuales
+
+* **Transporte HTTP sin TLS en entorno de evaluación:** El despliegue público en AWS EC2 (`http://18.116.10.5`) opera sobre HTTP plano en IP elástica/pública para facilitar la inspección inmediata sin requerir dominio personalizado ni certificados gestionados.
+* **Autenticación y Control de Acceso (RBAC):** El flujo actual asume una sesión operativa única de mesa de soporte; no implementa inicio de sesión por roles ni aislamiento multi-tenant.
+* **Idempotencia en memoria/PostgreSQL de nodo único:** En el entorno actual la clave de idempotencia se resuelve contra una única instancia de base de datos, sin bloqueo distribuido externo.
+
+## Mejoras Futuras
+
+* **Seguridad Perimetral y HTTPS:** Incorporar Amazon Route 53, CloudFront con TLS 1.3 (ACM) y AWS WAF delante de la aplicación.
+* **Identidad y Autorización:** Integrar Amazon Cognito (OAuth2 / JWT) para autenticar agentes y restringir transiciones de estado según rol.
+* **Escalabilidad y Procesamiento Asíncrono:** Incorporar Amazon ElastiCache (Redis) para *locks* distribuidos de idempotencia y Amazon SQS para notificaciones por correo/webhook al cambiar el estado de una solicitud.
