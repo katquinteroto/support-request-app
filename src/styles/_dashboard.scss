@@ -1,4 +1,8 @@
 :root {
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   --bg-page: #f8fafc;
   --bg-surface: #ffffff;
   --border-color: #cbd5e1;
@@ -16,6 +20,10 @@
 
 * {
   box-sizing: border-box;
+}
+
+#root {
+  min-height: 100svh;
 }
 
 body {

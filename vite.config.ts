@@ -5,6 +5,19 @@ import { defineConfig } from 'vitest/config'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  css: {
+    preprocessorOptions: {
+      scss: {
+        // The files in src/styles already load these modules. Injecting them again is a circular @use.
+        additionalData: (source, filename) => {
+          if (filename.includes('/src/styles/')) {
+            return source
+          }
+          return `@use "/src/styles/variables" as *; @use "/src/styles/mixins" as *;\n${source}`
+        },
+      },
+    },
+  },
   resolve: {
     alias: {
       '@domain': fileURLToPath(new URL('./src/domain', import.meta.url)),

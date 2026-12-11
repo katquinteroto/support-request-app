@@ -15,7 +15,7 @@ describe('Casos de uso de SupportRequest + InMemoryAdapter', () => {
   let updateUseCase: UpdateSupportRequestUseCase
 
   beforeEach(() => {
-    adapter = new InMemorySupportRequestAdapter({ latencyMs: 10 })
+    adapter = new InMemorySupportRequestAdapter({ latencyMs: 0 })
     listUseCase = new ListSupportRequestsUseCase(adapter)
     getUseCase = new GetSupportRequestUseCase(adapter)
     createUseCase = new CreateSupportRequestUseCase(adapter)

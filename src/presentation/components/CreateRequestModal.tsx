@@ -259,8 +259,14 @@ export function CreateRequestModal({ isOpen, onClose, onCreated }: CreateRequest
               >
                 Cancelar
               </button>
-              <button type="submit" className="btn-primary" disabled={isSubmitting}>
-                {isSubmitting ? 'Guardando...' : errorMessage ? 'Reintentar guardado' : 'Crear solicitud'}
+              <button
+                type="submit"
+                className="btn-primary btn-loading-state"
+                disabled={isSubmitting}
+                aria-busy={isSubmitting}
+              >
+                {isSubmitting ? <span className="ui-spinner ui-spinner--light" aria-hidden="true" /> : null}
+                <span>{isSubmitting ? 'Guardando...' : 'Guardar solicitud'}</span>
               </button>
             </div>
           </footer>
