@@ -41,9 +41,11 @@ flowchart LR
     DI --> UC
 ```
 
-## 2. Arquitectura de Despliegue en AWS (Propuesta de Producción)
+## 2. Arquitectura de Despliegue en AWS
 
-Para desplegar la solución en AWS con alta disponibilidad, baja latencia en entrega de estáticos, control de concurrencia e idempotencia en escritura:
+> **Nota sobre entornos:** El siguiente diagrama ilustra la **arquitectura objetivo de producción en AWS** diseñada para alta disponibilidad, escalabilidad automática y tolerancia a fallos. Para efectos de evaluación en vivo sin costos adicionales de servicios gestionados, el sistema se encuentra actualmente desplegado y operativo en **http://18.116.10.5** sobre una instancia **AWS EC2 (Ubuntu 26.04 LTS / AMI `ubuntu-resolute-26.04-amd64-server-20261211`)** orquestada con **Docker Compose**, **Nginx 1.27** (proxy reverso y servidor de estáticos), **Node.js 22** y **PostgreSQL 16**.
+
+### Arquitectura Objetivo de Producción (AWS)
 
 ```mermaid
 flowchart TB
@@ -55,29 +57,28 @@ flowchart TB
         WAF["AWS WAF<br/>(Rate Limiting & OWASP)"]
     end
 
-    subgraph StaticHosting["Hosting Frontend"]
-        S3["Amazon S3<br/>(Bucket Privado OAC<br/>Assets dist/)"]
+    subgraph Frontend["Hosting Frontend"]
+        S3["Amazon S3<br/>(Bucket Privado OAC — Assets dist/)"]
     end
 
-    subgraph BackendVPC["VPC Privada — API y Procesamiento"]
+    subgraph VPC["VPC Privada — API y Procesamiento"]
         APIGW["Amazon API Gateway<br/>(REST / HTTP API + JWT Cognito)"]
-        Lambda["AWS Lambda / ECS Fargate<br/>(Servicio de Solicitudes)"]
-        ElastiCache["Amazon ElastiCache (Redis)<br/>(Lock distribuido X-Idempotency-Key)"]
+        Compute["AWS Lambda / ECS Fargate<br/>(Servicio de Solicitudes)"]
+        Redis["Amazon ElastiCache (Redis)<br/>(Lock distribuido X-Idempotency-Key)"]
         RDS["Amazon RDS for PostgreSQL<br/>(Multi-AZ + Read Replica)"]
     end
 
-    subgraph Observability["Observabilidad"]
+    subgraph Obs["Observabilidad"]
         CW["Amazon CloudWatch<br/>(Logs, Métricas y Alarmas)"]
     end
 
-    User --> R53 --> CF
-    CF --> WAF
+    User --> R53 --> CF --> WAF
     WAF --> S3
-    WAF --> APIGW
-    APIGW --> Lambda
-    Lambda --> ElastiCache
-    Lambda --> RDS
-    Lambda --> CW
+    WAF --> APIGW --> Compute
+    Compute --> Redis
+    Compute --> RDS
+    Compute -.-> CW
+    APIGW -.-> CW
 ```
 
 ## 3. Flujo de Resiliencia e Idempotencia en el Cliente
