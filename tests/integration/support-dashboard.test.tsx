@@ -11,7 +11,7 @@ const CSV_REQUEST_TITLE = 'Error 403 al descargar reportes mensuales en CSV'
 
 describe('SupportDashboardPage — Integración (Etapa 2)', () => {
   it('renderiza carga inicial, filtra por estado, pagina resultados y se recupera tras error 500', async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const template = INITIAL_SUPPORT_REQUESTS[0]
     if (template === undefined) {
       throw new Error('Seed must include at least one support request.')
@@ -25,7 +25,7 @@ describe('SupportDashboardPage — Integración (Etapa 2)', () => {
     }))
 
     const mockAdapter = new InMemorySupportRequestAdapter({
-      latencyMs: 10,
+      latencyMs: 0,
       initialData: [...INITIAL_SUPPORT_REQUESTS, ...extraItems],
     })
     const container = createAppContainer(mockAdapter)
@@ -35,6 +35,8 @@ describe('SupportDashboardPage — Integración (Etapa 2)', () => {
         <SupportDashboardPage />
       </UseCasesProvider>,
     )
+
+    expect(screen.getByLabelText('Cargando solicitudes')).toBeInTheDocument()
 
     expect(await screen.findByText(/Página 1 de 2/i)).toBeInTheDocument()
 

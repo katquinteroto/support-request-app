@@ -253,8 +253,14 @@ function RequestDetailForm({
               >
                 Cancelar
               </button>
-              <button type="submit" className="btn-primary" disabled={isSubmitting}>
-                {isSubmitting ? 'Actualizando...' : 'Guardar cambios'}
+              <button
+                type="submit"
+                className="btn-primary btn-loading-state"
+                disabled={isSubmitting}
+                aria-busy={isSubmitting}
+              >
+                {isSubmitting ? <span className="ui-spinner ui-spinner--light" aria-hidden="true" /> : null}
+                <span>{isSubmitting ? 'Guardando...' : 'Guardar cambios'}</span>
               </button>
             </div>
           </footer>

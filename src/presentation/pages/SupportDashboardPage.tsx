@@ -60,8 +60,15 @@ export function SupportDashboardPage() {
               Simular error 500
             </button>
           )}
-          <button type="button" className="btn-secondary" onClick={refresh}>
-            Actualizar
+          <button
+            type="button"
+            onClick={refresh}
+            disabled={isLoading}
+            className="btn-secondary btn-loading-state"
+            aria-busy={isLoading}
+          >
+            {isLoading ? <span className="ui-spinner" aria-hidden="true" /> : null}
+            <span>{isLoading ? 'Actualizando...' : 'Actualizar'}</span>
           </button>
           <button
             type="button"

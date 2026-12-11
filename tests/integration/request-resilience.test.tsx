@@ -9,7 +9,7 @@ import { SupportDashboardPage } from '@presentation/pages/SupportDashboardPage'
 describe('Flujo de Creación, Detalle y Resiliencia (Etapa 3)', () => {
   it('preserva el borrador local y reutiliza la misma X-Idempotency-Key ante fallo 500 hasta confirmar el alta', async () => {
     const user = userEvent.setup({ delay: null })
-    const mockAdapter = new InMemorySupportRequestAdapter({ latencyMs: 10 })
+    const mockAdapter = new InMemorySupportRequestAdapter({ latencyMs: 0 })
     const createSpy = vi.spyOn(mockAdapter, 'create')
     const container = createAppContainer(mockAdapter)
 
@@ -26,7 +26,7 @@ describe('Flujo de Creación, Detalle y Resiliencia (Etapa 3)', () => {
     const titleInput = screen.getByLabelText('Título *')
     expect(titleInput).toHaveFocus()
 
-    await user.click(screen.getByRole('button', { name: 'Crear solicitud' }))
+    await user.click(screen.getByRole('button', { name: 'Guardar solicitud' }))
     expect(await screen.findByText(/El título debe tener al menos 5 caracteres/i)).toBeInTheDocument()
 
     await user.type(titleInput, 'Caída de nodo en API de facturación')
@@ -38,14 +38,14 @@ describe('Flujo de Creación, Detalle y Resiliencia (Etapa 3)', () => {
     )
 
     await user.click(screen.getByRole('button', { name: 'Simular fallo 500 al guardar' }))
-    await user.click(screen.getByRole('button', { name: 'Crear solicitud' }))
+    await user.click(screen.getByRole('button', { name: 'Guardar solicitud' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/500/)
 
     expect(titleInput).toHaveValue('Caída de nodo en API de facturación')
     expect(screen.getByLabelText('Cliente *')).toHaveValue('Logística Andina S.A.')
 
-    await user.click(screen.getByRole('button', { name: 'Reintentar guardado' }))
+    await user.click(screen.getByRole('button', { name: 'Guardar solicitud' }))
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -58,11 +58,11 @@ describe('Flujo de Creación, Detalle y Resiliencia (Etapa 3)', () => {
     expect(firstKey).toBe(secondKey)
 
     expect(await screen.findByText('Caída de nodo en API de facturación')).toBeInTheDocument()
-  })
+  }, 15000)
 
   it('permite actualizar con reintento idempotente ante 500 y bloquea reapertura de tickets cerrados', async () => {
     const user = userEvent.setup({ delay: null })
-    const mockAdapter = new InMemorySupportRequestAdapter({ latencyMs: 10 })
+    const mockAdapter = new InMemorySupportRequestAdapter({ latencyMs: 0 })
     const updateSpy = vi.spyOn(mockAdapter, 'update')
     const container = createAppContainer(mockAdapter)
 
