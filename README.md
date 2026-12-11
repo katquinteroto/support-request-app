@@ -10,12 +10,15 @@ El frontend estático sale de un bucket S3 privado en `us-east-2` a través de A
 
 * **Aplicación web (HTTPS):** https://d4wv0dn726zfo.cloudfront.net
 * **API REST a través de CloudFront:** https://d4wv0dn726zfo.cloudfront.net/api/support-requests
-* **API REST a través de API Gateway:** https://yujfwkeaea.execute-api.us-east-2.amazonaws.com/production/support-requests
-* **Health Check (API Gateway):** https://yujfwkeaea.execute-api.us-east-2.amazonaws.com/production/health
+* **API REST a través de API Gateway (JWT):** https://yujfwkeaea.execute-api.us-east-2.amazonaws.com/production/support-requests
+* **Health Check público (API Gateway):** https://yujfwkeaea.execute-api.us-east-2.amazonaws.com/production/health
+* **Login y registro (Hosted UI):** https://support-request-352031151246.auth.us-east-2.amazoncognito.com/login?client_id=1npi8us845kqe23bhp96shba6j&response_type=code&scope=openid+email&redirect_uri=https%3A%2F%2Fd4wv0dn726zfo.cloudfront.net%2F
 * **Aplicación en la instancia (HTTP):** http://18.116.10.5
 * **API REST vía Nginx en la instancia:** http://18.116.10.5/api/support-requests
 
 El stage `production` tiene despliegue automático, throttling de burst `100` y `50` solicitudes por segundo, y access logs en `/aws/apigateway/support-request-http-api` (retención de 14 días). Esos rangos de API Gateway cambian; si el proxy deja de llegar a la instancia, hay que refrescar la prefix list con el `ip-ranges.json` vigente.
+
+El user pool de Cognito `us-east-2_AeGTJV775` usa el email como atributo de login. El app client `1npi8us845kqe23bhp96shba6j` (`support-request-web`) no tiene secret: el flujo programático es SRP (`ALLOW_USER_SRP_AUTH`) y la Hosted UI usa el grant de código de autorización con PKCE (`openid` y `email`). La contraseña exige 12 caracteres con mayúsculas, minúsculas, números y símbolos, y el MFA con aplicación de autenticación está activo. El autorizador JWT `cognito-jwt` protege `ANY /` y `ANY /{proxy+}`. `ANY /health` queda sin autorizador. Las peticiones protegidas envían `Authorization: Bearer` con el ID token o el access token de ese client. El emisor es `https://cognito-idp.us-east-2.amazonaws.com/us-east-2_AeGTJV775`. Los callbacks registrados son `https://d4wv0dn726zfo.cloudfront.net` y `http://localhost:5173`. El build publicado sigue llamando a `/api` en CloudFront, que no adjunta ese token.
 
 El bucket `support-request-frontend-352031151246` tiene Block Public Access, cifrado SSE-S3 y static website hosting con `index.html`. CloudFront (`EKNSV974I6N5X`, OAC `E2KU09N7TPPYKF`) usa el endpoint REST del bucket, no el endpoint de website: OAC no firma ese endpoint, y el acceso público directo responde `403`. La política del bucket admite `s3:GetObject` solo desde `cloudfront.amazonaws.com`, condicionado al ARN de esta distribución y al proyecto. HTTP redirige a HTTPS. El certificado es el predeterminado de `*.cloudfront.net`; el proyecto no tiene dominio ni certificado en ACM.
 
@@ -186,11 +189,11 @@ flowchart LR
 ## Limitaciones Actuales
 
 * **Tramos internos en HTTP:** API Gateway termina TLS hacia el cliente y llama a la instancia por `http://18.116.10.5:4000`. El puerto `4000` no acepta `0.0.0.0/0`. CloudFront → Nginx (`/api` en el puerto `80`) también va en HTTP, porque el puerto `443` de la instancia no presenta certificado. El sitio público usa el certificado predeterminado de `*.cloudfront.net` (mínimo TLS 1.0), sin dominio propio ni certificado en ACM.
-* **Autenticación y Control de Acceso (RBAC):** El flujo actual asume una sesión operativa única de mesa de soporte; no implementa inicio de sesión por roles ni aislamiento multi-tenant.
+* **Sin roles y sin token en el frontend publicado:** API Gateway exige un JWT de Cognito en todas las rutas salvo `/health`. La interfaz publicada no inicia sesión ni envía `Authorization`. CloudFront (`/api`) y Nginx en el puerto `80` no validan ese token. No hay grupos ni permisos por rol.
 * **Idempotencia en memoria/PostgreSQL de nodo único:** En el entorno actual la clave de idempotencia se resuelve contra una única instancia de base de datos, sin bloqueo distribuido externo.
 
 ## Mejoras Futuras
 
 * **Dominio propio y perímetro:** Certificado público de ACM en `us-east-1` para la distribución CloudFront ya publicada, política TLS 1.2 o superior, y una web ACL de AWS WAF. AWS Shield no está disponible en el plan Free del proyecto.
-* **Identidad y Autorización:** Integrar Amazon Cognito (OAuth2 / JWT) para autenticar agentes y restringir transiciones de estado según rol.
+* **Sesión en la interfaz y roles:** Completar el callback de la Hosted UI en el frontend, enviar el JWT a API Gateway y comprobar `cognito:groups` para restringir transiciones de estado según el rol del agente.
 * **Escalabilidad y Procesamiento Asíncrono:** Incorporar Amazon ElastiCache (Redis) para *locks* distribuidos de idempotencia y Amazon SQS para notificaciones por correo/webhook al cambiar el estado de una solicitud.
