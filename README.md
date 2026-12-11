@@ -1,32 +1,99 @@
-# React + TypeScript + Vite
+# Mesa de Soporte Tecnológico — Frontend (React + TypeScript)
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Aplicación web para la gestión integral de solicitudes de soporte técnico (listado con búsqueda, filtros, ordenamiento, paginación, creación y actualización de estado/responsable), construida bajo **Arquitectura Hexagonal**, **TypeScript estricto** y mecanismos de **resiliencia e idempotencia**.
 
-Currently, two official plugins are available:
+---
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Stack Tecnológico
 
-## React Compiler
+* **Core:** React 19 + TypeScript (modo estricto: `strict`, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`)
+* **Build & Tooling:** Vite + ESLint (reglas de fronteras arquitectónicas y complejidad)
+* **Testing:** Vitest + Testing Library (`@testing-library/react`, `@testing-library/user-event`)
+* **Base de Datos & Cloud (Entregables):** PostgreSQL (`database/`) y arquitectura de despliegue AWS (`docs/`)
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+---
 
-## Expanding the Oxlint configuration
+## Instalación y Ejecución
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+### 1. Instalar dependencias
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+### 2. Variables de entorno (opcional)
+
+Por defecto la aplicación inicia en modo Mock en memoria con latencia simulada para probar todos los flujos de forma autónoma. Para conectarla a un backend REST:
+
+```bash
+cp .env.example .env
+```
+
+```bash
+# Configurar en .env:
+# VITE_USE_MOCK=false
+# VITE_API_BASE_URL=https://api.ejemplo.com/v1
+```
+
+### 3. Comandos disponibles
+
+| Comando | Descripción |
+| :--- | :--- |
+| `npm run dev` | Inicia el servidor de desarrollo local con Vite |
+| `npm test` | Ejecuta la suite completa de pruebas unitarias y de integración con Vitest |
+| `npm run build` | Verifica tipos (`tsc -b`) y genera el paquete optimizado en `dist/` |
+| `npm run lint` | Ejecuta análisis estático y validación de fronteras de capas con ESLint |
+| `npm run audit` | Ejecuta el script automatizado de auditoría de arquitectura, tipos y entregables |
+
+---
+
+## Estructura del Proyecto
+
+```text
+├── database/
+│   ├── schema.sql                  # Esquema relacional PostgreSQL, triggers e índices
+│   └── queries.sql                 # 5 consultas analíticas y operativas (SLA, MTTR, MoM)
+├── docs/
+│   └── architecture.md             # Arquitectura Hexagonal, diagrama AWS (Mermaid) y ADRs
+├── src/
+│   ├── domain/                     # Entidades, máquinas de estado, errores y validadores puros
+│   ├── application/                # Puerto SupportRequestPort y casos de uso (list, get, create, update)
+│   ├── infrastructure/             # Adaptador HTTP, Adaptador Mock en memoria y DI container
+│   ├── presentation/               # Context, custom hooks (AbortController / Idempotency) y UI
+│   └── shared/                     # Utilidades transversales (UUID, formato de fechas)
+└── tests/
+    ├── unit/                       # Pruebas de reglas de dominio y casos de uso
+    └── integration/                # Pruebas end-to-end de UI, filtros, aborto y resiliencia
+```
+
+---
+
+## Características de Resiliencia y Calidad Implementadas
+
+1. **Arquitectura Hexagonal estricta:** `domain/` y `application/` no importan React ni APIs del navegador. El intercambio entre mock y API real se realiza en `src/infrastructure/di/container.ts`.
+2. **Prevención de race conditions (`AbortController`):** `useSupportRequests` cancela automáticamente solicitudes en vuelo cuando el usuario cambia búsqueda, filtros o página antes de que responda la petición previa.
+3. **Idempotencia y preservación de borrador:** ante errores HTTP 500 o fallos de red durante la creación o edición, el formulario conserva los datos ingresados y reutiliza exactamente la misma cabecera `X-Idempotency-Key` en el reintento hasta confirmar la operación.
+4. **Reglas de negocio protegidas:** las transiciones de estado inválidas (como reabrir una solicitud en estado `closed`) están bloqueadas tanto en la interfaz como en `UpdateSupportRequestUseCase` y en el dominio (`canTransitionStatus`).
+5. **Simulador de fallos en interfaz:** en modo Mock se incluyen botones para inyectar errores HTTP 500 bajo demanda y verificar visualmente la recuperación ante fallos.
+
+---
+
+## Valor Agregado (Plus) y Auditoría Técnica
+
+Además de cubrir los requerimientos funcionales del tablero, el proyecto incorpora controles de ingeniería orientados a entornos de producción:
+
+* **Auditoría automatizada de arquitectura y tipado (`npm run audit`):** script de verificación continua integrado al flujo de Pull Requests que valida el aislamiento de capas hexagonales, la ausencia de escapes de tipo (`any`, `@ts-ignore`, `as unknown as`, `!`), el uso de `AbortSignal` y la presencia de entregables de base de datos y documentación.
+* **Resiliencia ante concurrencia en idempotencia (`inFlight` reservation):** el adaptador en memoria reserva la clave `X-Idempotency-Key` *antes* de simular latencia de red, evitando condiciones de carrera si dos peticiones idénticas llegan de forma concurrente antes de que finalice la primera.
+* **Validación de contratos externos en tiempo de ejecución:** `HttpSupportRequestAdapter` deserializa `response.json()` como `unknown` y valida su estructura mediante *type guards* estrictos (`isSupportRequest`, `isPaginatedSupportRequests`) antes de entregar datos al núcleo, eliminando aserciones inseguras (`as T`).
+* **Simulador interactivo de fallos HTTP 500:** la interfaz en modo Mock incluye disparadores controlados (`Simular error 500`, `Simular fallo 500 al guardar` y `Simular fallo 500 al actualizar`) para demostrar visualmente que el borrador local y la clave de idempotencia sobreviven a caídas del servidor.
+* **Accesibilidad (a11y) y gestión de foco:** diálogos modales y paneles laterales con `role="dialog"`, `aria-modal="true"`, foco inicial automático (`autoFocus`), cierre con tecla `Escape`, asociación de errores por campo (`aria-invalid` + `aria-describedby`) y regiones vivas (`role="alert"`, `role="status"`).
+* **Esquema PostgreSQL preparado para producción:** incluye bloqueo optimista mediante columna `version` y trigger automático, tabla dedicada `idempotency_keys` con expiración, bitácora de auditoría de estados e índices parciales para consultas de SLA y carga por agente.
+
+### Resumen de Verificación por Etapas (Pull Requests)
+
+| Etapa / Rama | Alcance | Resultado de Auditoría y Pruebas |
+| :--- | :--- | :--- |
+| **PR #1** (`etapa-1`) | Núcleo hexagonal (`domain`, `application`), Mock en memoria y pruebas unitarias | Cero `any`, aislamiento de dominio validado, 8 pruebas unitarias en verde |
+| **PR #2** (`feat/request-list-filters`) | Adaptador HTTP con type guards, DI container, `AbortController` y listado paginado | 10 pruebas en verde, build estricto (`tsc -b`) limpio |
+| **PR #3** (`feat/request-detail-resilience`) | Modal de creación, Drawer de edición, preservación de borrador e idempotencia | 12 pruebas unitarias y de integración en verde, cero operadores `!` |
+| **PR #4** (`docs/db-aws-architecture`) | Esquema PostgreSQL, 5 consultas analíticas, diagrama AWS, ADRs y documentación | Semáforo de auditoría completo (**14/14 criterios aprobados, 0 bloqueantes**) |
