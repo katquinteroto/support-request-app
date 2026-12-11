@@ -141,6 +141,9 @@ La aplicación no almacena secretos en el repositorio. Consulta `.env.example` p
 * **TypeScript Estricto:** Configurado con `strict: true`, `exactOptionalPropertyTypes: true` y `noUncheckedIndexedAccess: true` para eliminar errores en tiempo de ejecución por valores indefinidos.
 * **Resiliencia e Idempotencia:** Cancelación de peticiones concurrentes mediante `AbortController` en lecturas y envío de cabecera `X-Idempotency-Key` en mutaciones (`POST` / `PATCH`) para evitar duplicidad de registros ante reintentos de red.
 * **Preprocesamiento Modular con Sass/SCSS:** Arquitectura de estilos basada en parciales (`_variables.scss`, `_mixins.scss`, `_loading.scss`) compilados por `sass-embedded` para gestionar estados de carga (*skeleton loaders*, barra indeterminada y *spinners*) sin dependencias pesadas de UI.
+* **Gestión de Estado, Fetching y Navegación sin Dependencias Externas Pesadas:** En lugar de incorporar librerías como TanStack Query, Redux Toolkit, Zustand o React Router, se optó por **hooks personalizados nativos** (`useSupportRequests`, `useRequestMutation`), React Context (`UseCasesContext`) y `fetch` encapsulado en `HttpSupportRequestAdapter`:
+  * **Justificación de fetching y estado:** El dominio consta de una única vista principal con filtros, paginación y un drawer/modal de detalle. Un hook especializado con `AbortController` para cancelación de peticiones concurrentes, manejo explícito de `X-Idempotency-Key` y tipado estricto ofrece control total sobre el ciclo de vida de red y errores de dominio (`DomainError`) sin añadir sobrecarga de caché global ni acoplar la capa de aplicación a una librería de terceros.
+  * **Justificación de enrutamiento:** Al tratarse de un tablero operativo de pantalla única con modal de creación y panel lateral de gestión (`RequestDetailDrawer`), mantener el estado de selección en memoria evita complejidad innecesaria de rutas manteniendo una navegación directa y fluida.
 
 ## Limitaciones Actuales
 
