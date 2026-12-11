@@ -6,9 +6,65 @@ import type {
 import { DomainError } from '@domain/errors/domain-errors'
 import type {
   CreateSupportRequestInput,
+  RequestPriority,
+  RequestStatus,
   SupportRequest,
   UpdateSupportRequestInput,
 } from '@domain/models/support-request'
+
+const VALID_PRIORITIES: readonly string[] = ['low', 'medium', 'high', 'critical']
+const VALID_STATUSES: readonly string[] = ['open', 'in_progress', 'resolved', 'closed']
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function isUnknownArray(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value)
+}
+
+function hasRequiredStrings(value: Record<string, unknown>): boolean {
+  return (
+    typeof value.id === 'string' &&
+    typeof value.title === 'string' &&
+    typeof value.description === 'string' &&
+    typeof value.customer === 'string' &&
+    typeof value.createdAt === 'string' &&
+    typeof value.updatedAt === 'string'
+  )
+}
+
+function hasValidEnums(value: Record<string, unknown>): boolean {
+  return (
+    typeof value.priority === 'string' &&
+    VALID_PRIORITIES.includes(value.priority) &&
+    typeof value.status === 'string' &&
+    VALID_STATUSES.includes(value.status)
+  )
+}
+
+function isSupportRequest(value: unknown): value is SupportRequest {
+  if (!isRecord(value)) {
+    return false
+  }
+
+  const hasValidAssignee = value.assignedTo === undefined || typeof value.assignedTo === 'string'
+  return hasRequiredStrings(value) && hasValidEnums(value) && hasValidAssignee
+}
+
+function isPaginatedSupportRequests(value: unknown): value is PaginatedResult<SupportRequest> {
+  if (!isRecord(value) || !isUnknownArray(value.items)) {
+    return false
+  }
+
+  return (
+    value.items.every(isSupportRequest) &&
+    typeof value.total === 'number' &&
+    typeof value.page === 'number' &&
+    typeof value.pageSize === 'number' &&
+    typeof value.totalPages === 'number'
+  )
+}
 
 export class HttpSupportRequestAdapter implements SupportRequestPort {
   private readonly baseUrl: string
@@ -39,7 +95,7 @@ export class HttpSupportRequestAdapter implements SupportRequestPort {
       },
     )
 
-    return this.parseJson<PaginatedResult<SupportRequest>>(response)
+    return this.parseJson(response, isPaginatedSupportRequests)
   }
 
   async getById(id: string, signal?: AbortSignal): Promise<SupportRequest> {
@@ -51,7 +107,7 @@ export class HttpSupportRequestAdapter implements SupportRequestPort {
       },
     )
 
-    return this.parseJson<SupportRequest>(response)
+    return this.parseJson(response, isSupportRequest)
   }
 
   async create(
@@ -69,7 +125,7 @@ export class HttpSupportRequestAdapter implements SupportRequestPort {
       ...(signal ? { signal } : {}),
     })
 
-    return this.parseJson<SupportRequest>(response)
+    return this.parseJson(response, isSupportRequest)
   }
 
   async update(
@@ -91,7 +147,7 @@ export class HttpSupportRequestAdapter implements SupportRequestPort {
       },
     )
 
-    return this.parseJson<SupportRequest>(response)
+    return this.parseJson(response, isSupportRequest)
   }
 
   private async safeFetch(url: string, init: RequestInit): Promise<Response> {
@@ -115,9 +171,13 @@ export class HttpSupportRequestAdapter implements SupportRequestPort {
     return response
   }
 
-  private async parseJson<T>(response: Response): Promise<T> {
+  private async parseJson<T>(
+    response: Response,
+    guard: (payload: unknown) => payload is T,
+  ): Promise<T> {
+    let payload: unknown
     try {
-      return (await response.json()) as T
+      payload = await response.json()
     } catch {
       throw new DomainError(
         'La respuesta del servidor no tiene formato JSON válido.',
@@ -125,6 +185,16 @@ export class HttpSupportRequestAdapter implements SupportRequestPort {
         502,
       )
     }
+
+    if (!guard(payload)) {
+      throw new DomainError(
+        'El contrato de datos recibido del servidor no es válido.',
+        'NETWORK_FAILURE',
+        502,
+      )
+    }
+
+    return payload
   }
 
   private mapHttpError(response: Response): DomainError {
@@ -148,3 +218,5 @@ export class HttpSupportRequestAdapter implements SupportRequestPort {
     )
   }
 }
+
+export type { RequestPriority, RequestStatus }
