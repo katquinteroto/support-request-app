@@ -17,14 +17,23 @@ describe('Reglas de dominio de SupportRequest', () => {
     expect(canTransitionStatus('open', 'resolved')).toBe(false)
   })
 
-  it('valida campos obligatorios y longitudes mínimas al crear solicitud', () => {
-    expect(() => {
+  it('reporta fieldErrors específicos por cada campo inválido en validateCreateRequest', () => {
+    try {
       validateCreateRequest({
         title: 'Bug',
         description: 'Muy corto',
         customer: '',
         priority: 'high',
       })
-    }).toThrow(DomainError)
+      expect.fail('Debió lanzar DomainError')
+    } catch (error: unknown) {
+      expect(error).toBeInstanceOf(DomainError)
+      if (error instanceof DomainError) {
+        expect(error.code).toBe('VALIDATION_ERROR')
+        expect(error.fieldErrors?.title).toBeDefined()
+        expect(error.fieldErrors?.description).toBeDefined()
+        expect(error.fieldErrors?.customer).toBeDefined()
+      }
+    }
   })
 })

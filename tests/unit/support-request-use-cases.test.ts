@@ -4,6 +4,7 @@ import { GetSupportRequestUseCase } from '@application/use-cases/get-support-req
 import { ListSupportRequestsUseCase } from '@application/use-cases/list-support-requests.use-case'
 import { UpdateSupportRequestUseCase } from '@application/use-cases/update-support-request.use-case'
 import { DomainError } from '@domain/errors/domain-errors'
+import type { CreateSupportRequestInput } from '@domain/models/support-request'
 import { InMemorySupportRequestAdapter } from '@infrastructure/mock/in-memory-support-request.adapter'
 
 describe('Casos de uso de SupportRequest + InMemoryAdapter', () => {
@@ -36,11 +37,11 @@ describe('Casos de uso de SupportRequest + InMemoryAdapter', () => {
 
   it('garantiza idempotencia al reintentar create con la misma X-Idempotency-Key', async () => {
     const key = 'idem-key-create-001'
-    const payload = {
+    const payload: CreateSupportRequestInput = {
       title: 'Falla de sincronización en módulo contable',
       description: 'Al cerrar el mes se duplican los comprobantes de egreso.',
       customer: 'Grupo Empresarial Sur',
-      priority: 'high' as const,
+      priority: 'high',
     }
 
     const first = await createUseCase.execute(payload, key)

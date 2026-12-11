@@ -5,16 +5,26 @@ export type DomainErrorCode =
   | 'CONFLICT'
   | 'NETWORK_FAILURE'
 
+export type SupportRequestField =
+  | 'title'
+  | 'description'
+  | 'customer'
+  | 'priority'
+  | 'status'
+  | 'assignedTo'
+
+export type SupportRequestFieldErrors = Readonly<Partial<Record<SupportRequestField, string>>>
+
 export class DomainError extends Error {
   public readonly code: DomainErrorCode
   public readonly statusCode: number
-  public readonly fieldErrors?: Record<string, string>
+  public readonly fieldErrors?: SupportRequestFieldErrors
 
   constructor(
     message: string,
     code: DomainErrorCode,
     statusCode: number,
-    fieldErrors?: Record<string, string>,
+    fieldErrors?: SupportRequestFieldErrors,
   ) {
     super(message)
     this.name = 'DomainError'
