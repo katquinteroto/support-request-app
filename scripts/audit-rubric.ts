@@ -81,7 +81,10 @@ const hasStrictExtras =
   /"exactOptionalPropertyTypes"\s*:\s*true/.test(tsConfigContent)
 
 const classComponents = scanFiles(presFiles, /extends\s+(React\.)?(Pure)?Component\b/)
-const anyUsages = scanFiles(allSrcFiles, /:\s*any\b|as\s+any\b|<any>/)
+const anyUsages = scanFiles(
+  [...allSrcFiles, ...collectFiles('tests')],
+  /:\s*any\b|as\s+any\b|<any>|\bany\[\]|@ts-ignore|@ts-nocheck|as\s+unknown\s+as/,
+)
 const directNetworkInUi = scanFiles(
   presFiles,
   /\bfetch\s*\(|from\s+['"]axios['"]|new\s+XMLHttpRequest|localStorage\.|sessionStorage\./,
