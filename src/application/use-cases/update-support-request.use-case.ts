@@ -18,6 +18,7 @@ export class UpdateSupportRequestUseCase {
     currentRequest: SupportRequest,
     patch: UpdateSupportRequestInput,
     idempotencyKey: string,
+    signal?: AbortSignal,
   ): Promise<SupportRequest> {
     if (!idempotencyKey.trim()) {
       throw new DomainError('La clave de idempotencia es obligatoria.', 'VALIDATION_ERROR', 400)
@@ -34,6 +35,6 @@ export class UpdateSupportRequestUseCase {
       )
     }
 
-    return this.repository.update(currentRequest.id, patch, idempotencyKey.trim())
+    return this.repository.update(currentRequest.id, patch, idempotencyKey.trim(), signal)
   }
 }

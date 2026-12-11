@@ -20,22 +20,27 @@ export interface AppContainer {
 
 export function createAppContainer(customRepository?: SupportRequestPort): AppContainer {
   const apiBaseUrl = import.meta.env.VITE_API_BASE_URL
-  const useMock = import.meta.env.VITE_USE_MOCK !== 'false' || !apiBaseUrl
-
-  const mockAdapter = useMock ? new InMemorySupportRequestAdapter({ latencyMs: 250 }) : null
+  const injectedMock =
+    customRepository instanceof InMemorySupportRequestAdapter ? customRepository : null
+  const useOwnedMock =
+    injectedMock === null &&
+    customRepository === undefined &&
+    (import.meta.env.VITE_USE_MOCK !== 'false' || !apiBaseUrl)
+  const ownedMock = useOwnedMock ? new InMemorySupportRequestAdapter({ latencyMs: 250 }) : null
+  const activeMock = injectedMock ?? ownedMock
   const repository: SupportRequestPort =
-    customRepository ?? mockAdapter ?? new HttpSupportRequestAdapter(requireApiBaseUrl(apiBaseUrl))
+    customRepository ?? ownedMock ?? new HttpSupportRequestAdapter(requireApiBaseUrl(apiBaseUrl))
 
   return {
     listRequests: new ListSupportRequestsUseCase(repository),
     getRequest: new GetSupportRequestUseCase(repository),
     createRequest: new CreateSupportRequestUseCase(repository),
     updateRequest: new UpdateSupportRequestUseCase(repository),
-    isMockMode: Boolean(mockAdapter),
-    ...(mockAdapter
+    isMockMode: activeMock !== null,
+    ...(activeMock
       ? {
           simulateNextError: (status: SimulatedErrorStatus) => {
-            mockAdapter.simulateNextError(status)
+            activeMock.simulateNextError(status)
           },
         }
       : {}),
