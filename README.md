@@ -4,14 +4,18 @@ Aplicación web para la gestión integral de solicitudes de soporte técnico (li
 
 ---
 
-## Despliegue en Vivo (AWS EC2)
+## Despliegue en Vivo (AWS)
 
-El sistema completo (Frontend React + Reverse Proxy Nginx, API REST en Node.js/TypeScript y base de datos PostgreSQL 16) se encuentra desplegado y operativo en AWS EC2:
+El frontend estático sale de un bucket S3 privado en `us-east-2` a través de Amazon CloudFront con Origin Access Control (OAC). La API y PostgreSQL 16 siguen en la instancia EC2 `i-0b350138f5e176275` (`support-request-prod`, IP `18.116.10.5`). El build publicado llama a `/api`; CloudFront reenvía ese prefijo a Nginx en la instancia, que hace de proxy hacia el puerto `4000`.
 
-* **Aplicación Web (Frontend + Proxy API):** http://18.116.10.5
-* **API REST (Vía Proxy Nginx):** http://18.116.10.5/api/support-requests
-* **API REST (Acceso directo puerto 4000):** http://18.116.10.5:4000/support-requests
+* **Aplicación web (HTTPS):** https://d4wv0dn726zfo.cloudfront.net
+* **API REST a través de CloudFront:** https://d4wv0dn726zfo.cloudfront.net/api/support-requests
+* **Aplicación en la instancia (HTTP):** http://18.116.10.5
+* **API REST vía Nginx en la instancia:** http://18.116.10.5/api/support-requests
+* **API REST (acceso directo puerto 4000):** http://18.116.10.5:4000/support-requests
 * **Health Check:** http://18.116.10.5:4000/health
+
+El bucket `support-request-frontend-352031151246` tiene Block Public Access, cifrado SSE-S3 y static website hosting con `index.html`. CloudFront (`EKNSV974I6N5X`, OAC `E2KU09N7TPPYKF`) usa el endpoint REST del bucket, no el endpoint de website: OAC no firma ese endpoint, y el acceso público directo responde `403`. La política del bucket admite `s3:GetObject` solo desde `cloudfront.amazonaws.com`, condicionado al ARN de esta distribución y al proyecto. HTTP redirige a HTTPS. El certificado es el predeterminado de `*.cloudfront.net`; el proyecto no tiene dominio ni certificado en ACM.
 
 Listado en vivo contra la API REST, con la semilla de PostgreSQL y la solicitud de verificación `req-879b4a52`:
 
@@ -133,9 +137,41 @@ La aplicación no almacena secretos en el repositorio. Consulta `.env.example` p
 | Variable | Descripción | Valor por defecto / Ejemplo seguro |
 | :--- | :--- | :--- |
 | `VITE_USE_MOCK` | Activa (`true`) o desactiva (`false`) el adaptador en memoria en el navegador | `true` (en producción AWS: `false`) |
-| `VITE_API_BASE_URL` | URL base del servicio REST o ruta del proxy reverso Nginx | `/api` (o `http://localhost:4000`) |
+| `VITE_API_BASE_URL` | URL base del servicio REST o ruta del proxy. El build publicado en CloudFront usa `/api` | `/api` (o `http://localhost:4000`) |
 
 ## Decisiones Técnicas
+
+La interfaz depende de los casos de uso y los casos de uso del dominio. El puerto `SupportRequestPort` (`src/application/ports/support-request.port.ts`) es el único contrato de persistencia: hoy lo implementan `HttpSupportRequestAdapter` (fetch) e `InMemorySupportRequestAdapter` (pruebas y modo offline). Un adaptador GraphQL ocuparía el mismo puerto sin tocar la UI ni las reglas de negocio.
+
+```mermaid
+flowchart LR
+    subgraph UI["Presentation (React UI)"]
+        Comp["SupportDashboardPage / RequestTable / Modals"]
+        Hooks["useSupportRequests / useRequestMutation"]
+    end
+
+    subgraph App["Application (Use Cases)"]
+        UC["List / Get / Create / Update Use Cases"]
+        Port["«interface» SupportRequestPort"]
+    end
+
+    subgraph Dom["Domain (Core Puro)"]
+        Ent["SupportRequest / RequestStatus / DomainError"]
+    end
+
+    subgraph Infra["Infrastructure (Adaptadores Intercambiables)"]
+        REST["HttpSupportRequestAdapter (fetch)"]
+        GQL["GraphQLSupportRequestAdapter (mismo puerto)"]
+        Mock["InMemorySupportRequestAdapter (tests/offline)"]
+    end
+
+    UI --> App
+    App --> Dom
+    UC --> Port
+    REST -.->|"implements"| Port
+    GQL -.->|"implements"| Port
+    Mock -.->|"implements"| Port
+```
 
 * **Arquitectura Hexagonal (Ports & Adapters):** Separación estricta entre `domain` (entidades e invariantes puras), `application` (casos de uso desacoplados), `infrastructure` (adaptadores HTTP e In-Memory) y `presentation` (componentes React), verificada automáticamente mediante reglas de ESLint.
 * **TypeScript Estricto:** Configurado con `strict: true`, `exactOptionalPropertyTypes: true` y `noUncheckedIndexedAccess: true` para eliminar errores en tiempo de ejecución por valores indefinidos.
@@ -147,12 +183,12 @@ La aplicación no almacena secretos en el repositorio. Consulta `.env.example` p
 
 ## Limitaciones Actuales
 
-* **Transporte HTTP sin TLS en entorno de evaluación:** El despliegue público en AWS EC2 (`http://18.116.10.5`) opera sobre HTTP plano en IP elástica/pública para facilitar la inspección inmediata sin requerir dominio personalizado ni certificados gestionados.
+* **API en HTTP en la instancia:** El puerto `4000` y el proxy Nginx siguen en `http://18.116.10.5`. El tramo CloudFront → EC2 de `/api` también va en HTTP, porque el puerto `443` de la instancia no presenta certificado. El sitio público sí termina TLS en CloudFront con el certificado predeterminado de `*.cloudfront.net` (mínimo TLS 1.0), sin dominio propio ni certificado en ACM.
 * **Autenticación y Control de Acceso (RBAC):** El flujo actual asume una sesión operativa única de mesa de soporte; no implementa inicio de sesión por roles ni aislamiento multi-tenant.
 * **Idempotencia en memoria/PostgreSQL de nodo único:** En el entorno actual la clave de idempotencia se resuelve contra una única instancia de base de datos, sin bloqueo distribuido externo.
 
 ## Mejoras Futuras
 
-* **Seguridad Perimetral y HTTPS:** Incorporar Amazon Route 53, CloudFront con TLS 1.3 (ACM) y AWS WAF delante de la aplicación.
+* **Dominio propio y perímetro:** Certificado público de ACM en `us-east-1` para la distribución CloudFront ya publicada, política TLS 1.2 o superior, y una web ACL de AWS WAF. AWS Shield no está disponible en el plan Free del proyecto.
 * **Identidad y Autorización:** Integrar Amazon Cognito (OAuth2 / JWT) para autenticar agentes y restringir transiciones de estado según rol.
 * **Escalabilidad y Procesamiento Asíncrono:** Incorporar Amazon ElastiCache (Redis) para *locks* distribuidos de idempotencia y Amazon SQS para notificaciones por correo/webhook al cambiar el estado de una solicitud.
