@@ -1,27 +1,40 @@
 import { useCallback, useState } from 'react'
 import type { SupportRequest } from '@domain/models/support-request'
+import { CreateRequestModal } from '../components/CreateRequestModal'
+import { RequestDetailDrawer } from '../components/RequestDetailDrawer'
 import { RequestFilters } from '../components/RequestFilters'
 import { RequestTable } from '../components/RequestTable'
 import { useUseCases } from '../context/UseCasesContext'
 import { useSupportRequests } from '../hooks/useSupportRequests'
 
-interface SupportDashboardPageProps {
-  readonly onOpenCreate?: () => void
-  readonly onOpenDetail?: (request: SupportRequest) => void
-}
-
-export function SupportDashboardPage({ onOpenCreate, onOpenDetail }: SupportDashboardPageProps) {
+export function SupportDashboardPage() {
   const { isMockMode, simulateNextError } = useUseCases()
   const { filters, data, isLoading, error, updateFilter, resetFilters, refresh } =
     useSupportRequests()
-  const [selectedRequest, setSelectedRequest] = useState<SupportRequest | null>(null)
 
-  const handleSelectRequest = useCallback(
-    (request: SupportRequest) => {
-      setSelectedRequest(request)
-      onOpenDetail?.(request)
+  const [isCreateOpen, setIsCreateOpen] = useState<boolean>(false)
+  const [selectedRequest, setSelectedRequest] = useState<SupportRequest | null>(null)
+  const [toastMessage, setToastMessage] = useState<string | null>(null)
+
+  const handleSelectRequest = useCallback((request: SupportRequest) => {
+    setSelectedRequest(request)
+  }, [])
+
+  const handleCreated = useCallback(
+    (created: SupportRequest) => {
+      setToastMessage(`Solicitud "${created.title}" (${created.id}) creada correctamente.`)
+      refresh()
     },
-    [onOpenDetail],
+    [refresh],
+  )
+
+  const handleUpdated = useCallback(
+    (updated: SupportRequest) => {
+      setToastMessage(`Solicitud ${updated.id} actualizada correctamente.`)
+      setSelectedRequest(null)
+      refresh()
+    },
+    [refresh],
   )
 
   return (
@@ -38,24 +51,45 @@ export function SupportDashboardPage({ onOpenCreate, onOpenDetail }: SupportDash
           {isMockMode && simulateNextError && (
             <button
               type="button"
+              className="btn-secondary"
               onClick={() => {
                 simulateNextError(500)
               }}
-              title="Simula un fallo HTTP 500 en la siguiente petición"
+              title="Simula un fallo HTTP 500 en la siguiente lectura"
             >
               Simular error 500
             </button>
           )}
-          <button type="button" onClick={refresh}>
+          <button type="button" className="btn-secondary" onClick={refresh}>
             Actualizar
           </button>
-          {onOpenCreate && (
-            <button type="button" onClick={onOpenCreate}>
-              + Nueva solicitud
-            </button>
-          )}
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => {
+              setToastMessage(null)
+              setIsCreateOpen(true)
+            }}
+          >
+            + Nueva solicitud
+          </button>
         </div>
       </header>
+
+      {toastMessage && (
+        <div role="status" className="success-banner">
+          <span>{toastMessage}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setToastMessage(null)
+            }}
+            aria-label="Cerrar notificación"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       <RequestFilters filters={filters} onFilterChange={updateFilter} onReset={resetFilters} />
 
@@ -78,9 +112,10 @@ export function SupportDashboardPage({ onOpenCreate, onOpenDetail }: SupportDash
         <span>
           Página {data.page} de {data.totalPages} ({data.total} solicitudes)
         </span>
-        <div>
+        <div className="pagination-buttons">
           <button
             type="button"
+            className="btn-secondary"
             disabled={isLoading || data.page <= 1}
             onClick={() => {
               updateFilter('page', data.page - 1)
@@ -90,6 +125,7 @@ export function SupportDashboardPage({ onOpenCreate, onOpenDetail }: SupportDash
           </button>
           <button
             type="button"
+            className="btn-secondary"
             disabled={isLoading || data.page >= data.totalPages}
             onClick={() => {
               updateFilter('page', data.page + 1)
@@ -100,12 +136,21 @@ export function SupportDashboardPage({ onOpenCreate, onOpenDetail }: SupportDash
         </div>
       </nav>
 
-      {selectedRequest && !onOpenDetail && (
-        <aside aria-label="Vista previa rápida" className="quick-preview">
-          <h2>Detalle: {selectedRequest.title}</h2>
-          <p>{selectedRequest.description}</p>
-        </aside>
-      )}
+      <CreateRequestModal
+        isOpen={isCreateOpen}
+        onClose={() => {
+          setIsCreateOpen(false)
+        }}
+        onCreated={handleCreated}
+      />
+
+      <RequestDetailDrawer
+        request={selectedRequest}
+        onClose={() => {
+          setSelectedRequest(null)
+        }}
+        onUpdated={handleUpdated}
+      />
     </main>
   )
 }

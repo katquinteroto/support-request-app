@@ -10,7 +10,11 @@ export class CreateSupportRequestUseCase {
     this.repository = repository
   }
 
-  async execute(input: CreateSupportRequestInput, idempotencyKey: string): Promise<SupportRequest> {
+  async execute(
+    input: CreateSupportRequestInput,
+    idempotencyKey: string,
+    signal?: AbortSignal,
+  ): Promise<SupportRequest> {
     if (!idempotencyKey.trim()) {
       throw new DomainError('La clave de idempotencia es obligatoria.', 'VALIDATION_ERROR', 400)
     }
@@ -26,6 +30,6 @@ export class CreateSupportRequestUseCase {
     }
 
     validateCreateRequest(sanitized)
-    return this.repository.create(sanitized, idempotencyKey.trim())
+    return this.repository.create(sanitized, idempotencyKey.trim(), signal)
   }
 }
